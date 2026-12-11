@@ -3,7 +3,11 @@ from pathlib import Path
 import re
 import sys
 
-from dhd_overlay import GATE_LAMP_UPDATE, GATE_UPDATE, patch_keyboard
+from dhd_overlay import (
+    GATE_LAMP_UPDATE, GATE_UPDATE, KAWOOSH_CALL, KAWOOSH_FRAME_LOOPS,
+    KAWOOSH_SIGNATURE, LAMP_JOIN, LAMP_KAWOOSH_CALL, LAMP_KAWOOSH_CANCEL,
+    LAMP_KAWOOSH_SIGNATURE, LAMP_TIMED_JOIN, patch_keyboard,
+)
 
 
 def replace_once(text, old, new, label):
@@ -36,7 +40,7 @@ def remote_close_signature(text):
     )
 
 
-def update(path, transform):
+def plan_update(path, transform):
     text = path.read_text()
     protected = (
         remote_close_signature(text)
@@ -48,14 +52,9 @@ def update(path, transform):
         raise RuntimeError(
             f"Refusing to alter authoritative remote-close integration in {path}"
         )
-    if updated != text:
-        path.write_text(updated)
-        print(f"Updated: {path}")
-    else:
-        print(f"Already current: {path}")
-
-
-target = Path(sys.argv[1] if len(sys.argv) > 1 else "/home/pi/sg1_v4")
+    if path.suffix == ".py":
+        compile(updated, str(path), "exec")
+    return path, text, updated
 
 lamp_state = """        # Lamp mode state: use the wormhole strip as a live-adjustable light.
         self.lamp_mode = False
@@ -208,10 +207,28 @@ def patch_stargate(text):
             lamp_methods.index("    def has_dialing_activity("):lamp_methods.index("    def lamp_set(")
         ]
         text = text[:start] + method + helper + text[end:]
+    start = text.index("    def _stop_lamp_animation(")
+    stop = text.index("    def _run_lamp_animation(", start)
+    worker = text[stop:]
+    stop_method = replace_any_once(
+        text[start:stop],
+        (LAMP_TIMED_JOIN, "            thread.join(timeout=3)\n"),
+        LAMP_JOIN,
+        "lamp worker join",
+    )
+    worker = replace_once(worker, KAWOOSH_CALL, LAMP_KAWOOSH_CALL, "lamp Kawoosh call")
+    text = text[:start] + stop_method + worker
     return replace_once(text, GATE_UPDATE, GATE_LAMP_UPDATE, "stop lamp when dialing")
 
 
 def patch_animation(text):
+    start = text.index("    def animate_kawoosh(")
+    end = text.index("    def set_wormhole_pattern(", start)
+    kawoosh = replace_once(text[start:end], KAWOOSH_SIGNATURE, LAMP_KAWOOSH_SIGNATURE, "Kawoosh signature")
+    for loop in KAWOOSH_FRAME_LOOPS:
+        kawoosh = replace_once(kawoosh, loop, loop + LAMP_KAWOOSH_CANCEL, "Kawoosh frame loop")
+    text = text[:start] + kawoosh + text[end:]
+
     text = text.replace(
         "if not self.stargate.wormhole_active:  # if the wormhole is cancelled",
         "if not self.stargate.wormhole_active and not getattr(self.stargate, \"lamp_animation_active\", False):  # if the animation is cancelled",
@@ -417,11 +434,23 @@ def patch_js(text):
     return text
 
 
-keyboard = target / "classes/keyboard_manager.py"
-patch_keyboard(keyboard.read_text())  # Check compatibility before updating files.
-update(target / "classes/StargateMilkyWay/stargate.py", patch_stargate)
-update(keyboard, patch_keyboard)
-update(target / "classes/StargateMilkyWay/wormhole_animation_manager.py", patch_animation)
-update(target / "classes/web_server.py", patch_server)
-update(target / "web/debug.htm", patch_html)
-update(target / "web/js/debug.js", patch_js)
+def main(target):
+    targets = (
+        ("classes/StargateMilkyWay/stargate.py", patch_stargate),
+        ("classes/keyboard_manager.py", patch_keyboard),
+        ("classes/StargateMilkyWay/wormhole_animation_manager.py", patch_animation),
+        ("classes/web_server.py", patch_server),
+        ("web/debug.htm", patch_html),
+        ("web/js/debug.js", patch_js),
+    )
+    updates = [plan_update(target / name, transform) for name, transform in targets]
+    for path, original, updated in updates:
+        if updated != original:
+            path.write_text(updated)
+            print(f"Updated: {path}")
+        else:
+            print(f"Already current: {path}")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1] if len(sys.argv) > 1 else "/home/pi/sg1_v4"))

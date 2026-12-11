@@ -6,6 +6,24 @@ GATE_LAMP_UPDATE = GATE_UPDATE + """            if self.lamp_mode and self.has_d
 
 """
 
+KAWOOSH_SIGNATURE = "    def animate_kawoosh(self):\n"
+LAMP_KAWOOSH_SIGNATURE = "    def animate_kawoosh(self, *, lamp=False):\n"
+LAMP_KAWOOSH_CANCEL = """            if lamp and not self.stargate.lamp_animation_active:
+                return
+"""
+KAWOOSH_FRAME_LOOPS = (
+    "        for i in range(20):\n",
+    "        for i in range(20, 128):\n",
+    "        for i in range(255, 50, -2):\n",
+)
+LAMP_KAWOOSH_CALL = "                manager.animate_kawoosh(lamp=True)\n"
+KAWOOSH_CALL = "                manager.animate_kawoosh()\n"
+LAMP_JOIN = (
+    "            # An in-flight frame must finish before the gate takes the strip.\n"
+    "            thread.join()\n"
+)
+LAMP_TIMED_JOIN = "            thread.join(timeout=0.75)\n"
+
 KEYBOARD_EDITS = (
     (
         "from threading import Thread\n",
