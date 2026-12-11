@@ -7,8 +7,16 @@ GATE_LAMP_UPDATE = GATE_UPDATE + """            if self.lamp_mode and self.has_d
 """
 
 KAWOOSH_SIGNATURE = "    def animate_kawoosh(self):\n"
-LAMP_KAWOOSH_SIGNATURE = "    def animate_kawoosh(self, *, lamp=False):\n"
-LAMP_KAWOOSH_CANCEL = """            if lamp and not self.stargate.lamp_animation_active:
+LEGACY_KAWOOSH_SIGNATURE = "    def animate_kawoosh(self, *, lamp=False):\n"
+LEGACY_KAWOOSH_CANCEL = """            if lamp and not self.stargate.lamp_animation_active:
+                return
+"""
+LAMP_KAWOOSH_CONTEXT = """        # The gate and Iris Lights share this method; only the lamp worker can cancel its frames.
+        from threading import current_thread
+
+        lamp_worker = current_thread() is getattr(self.stargate, "_lamp_animation_thread", None)
+"""
+LAMP_KAWOOSH_CANCEL = """            if lamp_worker and not self.stargate.lamp_animation_active:
                 return
 """
 KAWOOSH_FRAME_LOOPS = (
@@ -16,7 +24,7 @@ KAWOOSH_FRAME_LOOPS = (
     "        for i in range(20, 128):\n",
     "        for i in range(255, 50, -2):\n",
 )
-LAMP_KAWOOSH_CALL = "                manager.animate_kawoosh(lamp=True)\n"
+LEGACY_KAWOOSH_CALL = "                manager.animate_kawoosh(lamp=True)\n"
 KAWOOSH_CALL = "                manager.animate_kawoosh()\n"
 LAMP_JOIN = (
     "            # An in-flight frame must finish before the gate takes the strip.\n"

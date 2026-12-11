@@ -5,7 +5,8 @@ import sys
 
 from dhd_overlay import (
     GATE_LAMP_UPDATE, GATE_UPDATE, KAWOOSH_FRAME_LOOPS, KAWOOSH_SIGNATURE,
-    LAMP_KAWOOSH_CANCEL, LAMP_KAWOOSH_SIGNATURE, unpatch_keyboard,
+    LAMP_KAWOOSH_CANCEL, LAMP_KAWOOSH_CONTEXT, LEGACY_KAWOOSH_CANCEL,
+    LEGACY_KAWOOSH_SIGNATURE, unpatch_keyboard,
 )
 
 
@@ -71,9 +72,11 @@ def unpatch_stargate(text):
 
 
 def unpatch_animation(text):
-    text = text.replace(LAMP_KAWOOSH_SIGNATURE, KAWOOSH_SIGNATURE, 1)
+    text = text.replace(LEGACY_KAWOOSH_SIGNATURE, KAWOOSH_SIGNATURE, 1)
+    text = text.replace(LAMP_KAWOOSH_CONTEXT, "", 1)
     for loop in KAWOOSH_FRAME_LOOPS:
         text = text.replace(loop + LAMP_KAWOOSH_CANCEL, loop, 1)
+        text = text.replace(loop + LEGACY_KAWOOSH_CANCEL, loop, 1)
     text = replace_all(
         text,
         'if not self.stargate.wormhole_active and not getattr(self.stargate, "lamp_animation_active", False):  # if the animation is cancelled',
@@ -165,7 +168,7 @@ def main(target):
          ("handle_dhd_lamp_center", "LAMP_GESTURE_MAX_GAP", "_lamp_press_count",
           "_lamp_last_press", "lamp_monotonic", "keyboard.on_release_key(\"a\", release_center)")),
         ("classes/StargateMilkyWay/wormhole_animation_manager.py", unpatch_animation,
-         ("lamp_animation_active", LAMP_KAWOOSH_SIGNATURE)),
+         ("lamp_animation_active", LEGACY_KAWOOSH_SIGNATURE, "_lamp_animation_thread")),
         ("classes/web_server.py", unpatch_server,
          ("/get/lamp_status", "/do/lamp_on", "self.stargate.lamp_mode")),
         ("web/debug.htm", unpatch_html, html_markers),

@@ -4,8 +4,9 @@ from threading import Event, Thread
 from types import SimpleNamespace
 import unittest
 
-from dhd_overlay import GATE_UPDATE
+from dhd_overlay import GATE_UPDATE, KAWOOSH_SIGNATURE
 from install_overlay import patch_animation, patch_stargate
+from uninstall_overlay import unpatch_animation
 
 
 FIXTURES = Path(__file__).resolve().parents[1] / "files/classes/StargateMilkyWay"
@@ -33,6 +34,36 @@ def load_methods(source, class_name, names):
 
 
 class LampHandoffTest(unittest.TestCase):
+    def test_preserves_iris_installer_anchor_and_normal_kawoosh(self):
+        original = (FIXTURES / "wormhole_animation_manager.py").read_text()
+        patched = patch_animation(original)
+        self.assertEqual(patched.count(KAWOOSH_SIGNATURE), 1)
+        self.assertEqual(patch_animation(patched), patched)
+
+        iris_guard = (
+            "        # SG1_IRIS_LIGHTS_BEGIN\n"
+            "        if self.stargate.iris_lights.replace_kawoosh():\n"
+            "            return\n"
+            "        # SG1_IRIS_LIGHTS_END\n"
+        )
+        with_iris = patched.replace(KAWOOSH_SIGNATURE, KAWOOSH_SIGNATURE + iris_guard, 1)
+        self.assertEqual(
+            unpatch_animation(with_iris),
+            unpatch_animation(patched).replace(
+                KAWOOSH_SIGNATURE, KAWOOSH_SIGNATURE + iris_guard, 1
+            ),
+        )
+        frames = []
+        manager = load_methods(
+            with_iris, "WormholeAnimationManager", ("animate_kawoosh",)
+        )()
+        manager.pixels = SimpleNamespace(fill=frames.append, show=lambda: None)
+        manager.stargate = SimpleNamespace(
+            iris_lights=SimpleNamespace(replace_kawoosh=lambda: False)
+        )
+        manager.animate_kawoosh()
+        self.assertEqual(len(frames), len(range(20)) + len(range(20, 128)) + len(range(255, 50, -2)))
+
     def test_incoming_iris_waits_for_in_flight_kawoosh_frame(self):
         frame_started = Event()
         release_frame = Event()

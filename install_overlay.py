@@ -5,8 +5,9 @@ import sys
 
 from dhd_overlay import (
     GATE_LAMP_UPDATE, GATE_UPDATE, KAWOOSH_CALL, KAWOOSH_FRAME_LOOPS,
-    KAWOOSH_SIGNATURE, LAMP_JOIN, LAMP_KAWOOSH_CALL, LAMP_KAWOOSH_CANCEL,
-    LAMP_KAWOOSH_SIGNATURE, LAMP_TIMED_JOIN, patch_keyboard,
+    KAWOOSH_SIGNATURE, LAMP_JOIN, LAMP_KAWOOSH_CANCEL, LAMP_KAWOOSH_CONTEXT,
+    LAMP_TIMED_JOIN, LEGACY_KAWOOSH_CALL, LEGACY_KAWOOSH_CANCEL,
+    LEGACY_KAWOOSH_SIGNATURE, patch_keyboard,
 )
 
 
@@ -216,7 +217,7 @@ def patch_stargate(text):
         LAMP_JOIN,
         "lamp worker join",
     )
-    worker = replace_once(worker, KAWOOSH_CALL, LAMP_KAWOOSH_CALL, "lamp Kawoosh call")
+    worker = replace_once(worker, LEGACY_KAWOOSH_CALL, KAWOOSH_CALL, "lamp Kawoosh call")
     text = text[:start] + stop_method + worker
     return replace_once(text, GATE_UPDATE, GATE_LAMP_UPDATE, "stop lamp when dialing")
 
@@ -224,8 +225,11 @@ def patch_stargate(text):
 def patch_animation(text):
     start = text.index("    def animate_kawoosh(")
     end = text.index("    def set_wormhole_pattern(", start)
-    kawoosh = replace_once(text[start:end], KAWOOSH_SIGNATURE, LAMP_KAWOOSH_SIGNATURE, "Kawoosh signature")
+    kawoosh = replace_once(text[start:end], LEGACY_KAWOOSH_SIGNATURE, KAWOOSH_SIGNATURE, "Kawoosh signature")
+    first_loop = KAWOOSH_FRAME_LOOPS[0]
+    kawoosh = replace_once(kawoosh, first_loop, LAMP_KAWOOSH_CONTEXT + first_loop, "Kawoosh lamp worker")
     for loop in KAWOOSH_FRAME_LOOPS:
+        kawoosh = kawoosh.replace(loop + LEGACY_KAWOOSH_CANCEL, loop, 1)
         kawoosh = replace_once(kawoosh, loop, loop + LAMP_KAWOOSH_CANCEL, "Kawoosh frame loop")
     text = text[:start] + kawoosh + text[end:]
 
